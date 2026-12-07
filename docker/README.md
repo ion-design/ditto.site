@@ -10,17 +10,29 @@ docker build --platform linux/amd64 -f docker/worker.Dockerfile -t ditto-worker:
 ```
 
 Both images use the same digest-pinned Node 22 / Debian Trixie base, apply available
-OS updates, update npm's bundled dependencies, and provide `/opt/aws/rds-ca.pem`
-for RDS TLS configuration.
-The public AWS trust bundle is checksum-pinned. Revalidate its checksum when
-updating the bundle. Application secrets are supplied by the deployment, never
-copied into the image.
+OS updates, and provide the public AWS RDS trust bundle at `/opt/aws/rds-ca.pem`
+(also linked at `/app/rds-ca.pem`, the path earlier AWS images used). The bundle is
+checksum-pinned; revalidate the checksum when updating it. Application secrets are
+supplied by the deployment, never copied into the image. Yarn, Corepack and the
+Node/OpenSSL development headers are removed from both images.
 
 `tsx` is a runtime dependency because both services execute TypeScript. Development
-packages are omitted from the images. The worker installs Chromium and its required
-system packages using the lockfile's Playwright version, without the unused Firefox
-and WebKit stacks. Keep the Playwright package and browser installation together.
-The existing `tini` process reaper and per-worker harness paths remain in place.
+packages are omitted from the images.
+
+The API image has no npm. It starts `tsx src/server.ts` from `packages/api`, the
+process `npm run start --workspace @cloner/api` used to launch, and it does not ship
+`compiler/.harness`. Run migrations from it without npm:
+
+```sh
+cd /app/packages/db && node /app/node_modules/tsx/dist/cli.mjs src/migrate.ts
+```
+
+The worker keeps npm (updated to refresh its bundled dependencies) because verify
+provisions the build harness with `npm install`. It installs Chromium and its
+required system packages using the lockfile's Playwright version, without the
+unused Firefox and WebKit stacks, and removes Xvfb because every launch is
+headless. Keep the Playwright package and browser installation together. The
+existing `tini` process reaper and per-worker harness paths remain in place.
 
 The generated Next.js applications and both harness manifests use the patched
 Next 15 maintenance release. The PostCSS override also applies to generated

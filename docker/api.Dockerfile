@@ -5,7 +5,9 @@ WORKDIR /app
 
 # Install production workspace deps from the lockfile.
 COPY . .
-RUN npm ci --omit=dev
+# compiler/.harness is the verify build harness the worker installs at runtime.
+# The API never builds clones (and has no npm), so its manifests stay out.
+RUN npm ci --omit=dev && rm -rf compiler/.harness
 
 FROM node:22-trixie-slim@sha256:f0960f8dc047f358e3fb428f36ccba21732194fa5f0cac849f401e63e62fb9e6
 WORKDIR /app

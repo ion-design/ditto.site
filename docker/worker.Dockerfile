@@ -1,6 +1,8 @@
 # Worker service — runs the deterministic compiler (headless Chromium) + optional
 # verify builds. Install only Chromium and its dependencies from the exact
 # Playwright version in the lockfile; avoid the unused WebKit/Firefox runtime.
+# Every launch is headless, so the virtual X server Playwright adds for headed
+# runs is removed again.
 FROM node:22-trixie-slim@sha256:f0960f8dc047f358e3fb428f36ccba21732194fa5f0cac849f401e63e62fb9e6
 WORKDIR /app
 
@@ -17,6 +19,8 @@ RUN apt-get update && apt-get upgrade -y \
 ADD --chmod=644 --checksum=sha256:90a6f1a7978a1b1b096dca6c57511ca48d3b8cf052f8e704baf358f34ea2f21b https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /opt/aws/rds-ca.pem
 ENV NODE_EXTRA_CA_CERTS=/opt/aws/rds-ca.pem
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+# The Playwright base image this replaces set the same locale.
+ENV LANG=C.UTF-8
 
 # The worker still needs npm at runtime: verify provisions its build harness with
 # `npm install`. Refresh npm's bundled dependencies; drop the unused Yarn/Corepack
@@ -28,6 +32,7 @@ RUN npm install --global npm@11.21.3 && npm cache clean --force \
 COPY . .
 RUN npm ci --omit=dev \
     && npx playwright install --with-deps chromium \
+    && apt-get purge -y xvfb xserver-common \
     && rm -rf /var/lib/apt/lists/* \
     && npm cache clean --force \
     && ln -s /opt/aws/rds-ca.pem /app/rds-ca.pem
